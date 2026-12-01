@@ -67,7 +67,7 @@ class Person:
         first_cousin = []
         print("First Cousins:")
         for person in Person.person:
-            if person.is_sibling_of(self.mom) or person.is_sibling_of(self.dad) and person:
+            if person.is_sibling_of(self.mom) or person.is_sibling_of(self.dad):
                 first_cousin.append(person)
         for person in first_cousin:
             print(person.name)
