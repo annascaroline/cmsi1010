@@ -1,3 +1,4 @@
+from collections import Counter
 from dataclasses import dataclass
 from random import shuffle
 
@@ -36,12 +37,16 @@ def deal_one_five_card_hand():
 
 
 def deal(number_of_hands, cards_per_hand):
+    if (
+        not isinstance(number_of_hands, int)
+        or not isinstance(cards_per_hand, int)
+    ):
+        raise TypeError("number_of_hands and cards_per_hand must be integers")
     if number_of_hands < 1 or cards_per_hand < 1:
-        raise ValueError
-    if not (isinstance(number_of_hands, int) and isinstance(cards_per_hand, int)):
-        raise TypeError
-    if number_of_hands*cards_per_hand > 52:
-        raise ValueError
+        raise ValueError(
+            "number_of_hands and cards_per_hand must be at least 1")
+    if number_of_hands * cards_per_hand > 52:
+        raise ValueError("cannot deal more than 52 cards")
     deck = shuffled_deck()
     hands = []
     for i in range(number_of_hands):
@@ -52,55 +57,46 @@ def deal(number_of_hands, cards_per_hand):
 
 
 def poker_classification(hand):
-    # Returns a string describing the poker hand. First, validate the input
-    # to make sure it is a set of 5 cards, and raise the appropriate error
-    # (TypeError or ValueError) if necessary.
-    #
-    # Then return one of the following strings:
-    # "High Card", "One Pair", "Two Pair", "Three of a Kind",
-    # "Straight", "Flush", "Full House", "Four of a Kind",
-    # "Straight Flush", "Royal Flush"
-    #
-    # Make sure to remove this comment and the pass statement below
-    # before submitting.
     if not isinstance(hand, set):
-        raise TypeError
+        raise TypeError("hand must be a set")
     if len(hand) != 5:
-        raise ValueError
+        raise ValueError("hand must contain exactly five cards")
+    if not all(isinstance(card, Card) for card in hand):
+        raise TypeError("hand must contain only Card instances")
+
     ranks = [card.rank for card in hand]
     suits = [card.suit for card in hand]
+    rank_counts = Counter(ranks)
+    unique_ranks = set(ranks)
     is_flush = len(set(suits)) == 1
-    is_straight = set(ranks) == {10, 11, 12, 13, 1}
-    if is_flush and set(ranks) == {1, 10, 11, 12, 13}:
-        return "Royal Flush"
-    if is_flush and len(set(ranks)) == 5:
-        sorted_ranks = sorted(set(ranks))
-        if sorted_ranks[4] - sorted_ranks[0] == 4:
-            return "Straight Flush"
-    if len(set(ranks)) == 5:
-        sorted_ranks = sorted(set(ranks))
-        if sorted_ranks[4] - sorted_ranks[0] == 4 or is_straight:
-            return "Straight"
+    royal_ranks = {1, 10, 11, 12, 13}
+    is_royal_flush = is_flush and unique_ranks == royal_ranks
+    is_straight = len(unique_ranks) == 5 and (
+        max(ranks) - min(ranks) == 4
+        or unique_ranks in (
+            {1, 2, 3, 4, 5},
+            royal_ranks,
+        )
+    )
+
+    if is_straight and is_flush:
+        if is_royal_flush:
+            return "Royal Flush"
+        return "Straight Flush"
     if is_flush:
         return "Flush"
-    for rank in ranks:
-        if ranks.count(rank) == 4:
-            return "Four of a Kind"
-    if len(set(ranks)) == 2:
-        for rank in ranks:
-            if ranks.count(rank) == 3:
-                return "Full House"
-    if len(set(ranks)) == 3:
-        for rank in ranks:
-            if ranks.count(rank) == 3:
-                return "Three of a Kind"
-    pair = 0
-    for rank in set(ranks):
-        if ranks.count(rank) == 2:
-            pair = pair + 1
-    if pair == 2:
+    if is_straight:
+        return "Straight"
+
+    counts = sorted(rank_counts.values())
+    if counts == [1, 4]:
+        return "Four of a Kind"
+    if counts == [2, 3]:
+        return "Full House"
+    if counts == [1, 1, 3]:
+        return "Three of a Kind"
+    if counts == [1, 2, 2]:
         return "Two Pair"
-    if pair == 1:
+    if counts == [1, 1, 1, 2]:
         return "One Pair"
-    else:
-        return "High Card"
+    return "High Card"
