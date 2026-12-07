@@ -1,17 +1,14 @@
-
-import random
-
-
 def third_element(t):
     """
     If t is a tuple with at least three elements, return the third
     element. If t is not a tuple or has fewer than three elements,
     raise an IndexError.
     """
-    if isinstance(t, tuple):
-        return t[2]
-    else:
-        raise TypeError
+    if not isinstance(t, tuple):
+        raise TypeError("t must be a tuple")
+    if len(t) < 3:
+        raise IndexError("t must contain at least three elements")
+    return t[2]
 
 
 def reverse_pair(t):
@@ -22,9 +19,9 @@ def reverse_pair(t):
     ValueError.
     """
     if not isinstance(t, tuple):
-        raise TypeError
-    elif len(t) != 2:
-        raise ValueError
+        raise TypeError("t must be a tuple")
+    if len(t) != 2:
+        raise ValueError("t must contain exactly two elements")
     return t[::-1]
 
 
@@ -37,11 +34,10 @@ def middle_element_of_list(a):
     TypeError.
     """
     if not isinstance(a, list):
-        raise TypeError
-    elif len(a) % 2 != 0:
-        return a[len(a)//2]
-    else:
-        return a[(len(a)//2)-1]
+        raise TypeError("a must be a list")
+    if not a:
+        raise IndexError("cannot get the middle element of an empty list")
+    return a[(len(a) - 1) // 2]
 
 
 def unique_elements(a):
@@ -49,11 +45,9 @@ def unique_elements(a):
     Return a set of unique elements from the input list a.
     If a is not a list, raise a TypeError.
     """
-    a == input()
-    if isinstance(a, list):
-        return set(random.sample(a, len(a)))
-    else:
-        raise TypeError
+    if not isinstance(a, list):
+        raise TypeError("a must be a list")
+    return set(a)
 
 
 def contains_duplicates(a):
@@ -61,13 +55,9 @@ def contains_duplicates(a):
     Return True if the input list a contains any duplicate elements,
     and False otherwise. If a is not a list, raise a TypeError.
     """
-    a == input()
     if not isinstance(a, list):
-        raise TypeError
-    elif len(a) != len(set(a)):
-        return True
-    elif len(a) == len(set(a)):
-        return False
+        raise TypeError("a must be a list")
+    return len(a) != len(set(a))
 
 
 def is_superset(a, b):
@@ -76,11 +66,8 @@ def is_superset(a, b):
     If either a or b is not a set, raise a TypeError.
     """
     if not isinstance(a, set) or not isinstance(b, set):
-        raise TypeError
-    for element in b:
-        if element not in a:
-            return False
-    return True
+        raise TypeError("a and b must both be sets")
+    return a.issuperset(b)
 
 
 def is_subset(a, b):
@@ -89,7 +76,7 @@ def is_subset(a, b):
     If either a or b is not a set, raise a TypeError.
     """
     if not isinstance(a, set) or not isinstance(b, set):
-        raise TypeError
+        raise TypeError("a and b must both be sets")
     return a.issubset(b)
 
 
@@ -99,11 +86,8 @@ def is_disjoint(a, b):
     and False otherwise. If either a or b is not a set, raise a TypeError.
     """
     if not isinstance(a, set) or not isinstance(b, set):
-        raise TypeError
-    for element in b:
-        if element in a:
-            return False
-    return True
+        raise TypeError("a and b must both be sets")
+    return a.isdisjoint(b)
 
 
 def most_frequent_value_or_values(d):
@@ -115,7 +99,7 @@ def most_frequent_value_or_values(d):
     dictionary, raise a TypeError.
     """
     if not isinstance(d, dict):
-        raise TypeError
+        raise TypeError("d must be a dictionary")
 
     if not d:
         return set()
@@ -123,19 +107,14 @@ def most_frequent_value_or_values(d):
     frequencies = {}
 
     for value in d.values():
-        if value in frequencies:
-            frequencies[value] += 1
-        else:
-            frequencies[value] = 1
+        frequencies[value] = frequencies.get(value, 0) + 1
 
     max_frequency = max(frequencies.values())
-    result = set()
-
-    for value in frequencies:
-        if frequencies[value] == max_frequency:
-            result.add(value)
-
-    return result
+    return {
+        value
+        for value, frequency in frequencies.items()
+        if frequency == max_frequency
+    }
 
 
 def key_is_in_both_dictionaries(d1, d2, key):
@@ -145,11 +124,8 @@ def key_is_in_both_dictionaries(d1, d2, key):
     raise a TypeError.
     """
     if not isinstance(d1, dict) or not isinstance(d2, dict):
-        raise TypeError
-    if key in d1 and key in d2:
-        return True
-    else:
-        return False
+        raise TypeError("d1 and d2 must both be dictionaries")
+    return key in d1 and key in d2
 
 
 def word_frequencies(s):
@@ -164,16 +140,13 @@ def word_frequencies(s):
     If s is not a string, raise a TypeError.
     """
     if not isinstance(s, str):
-        raise TypeError
+        raise TypeError("s must be a string")
 
     frequencies = {}
 
     for word in s.split():
-        if word in frequencies:
-            frequencies[word] += 1
-        else:
-            frequencies[word] = 1
-    
+        frequencies[word] = frequencies.get(word, 0) + 1
+
     return frequencies
 
 
