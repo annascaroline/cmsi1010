@@ -1,5 +1,3 @@
-
-
 """
     Print a square of asterisks with side length n.
 
@@ -8,26 +6,30 @@
     ***
     ***
     """
+
+
 def print_square(n):
     for count in range(n):
-        print ("*" * n)
+        print("*" * n)
 
-print_square(4)
 
 """
     Return True if n is odd, False otherwise.
     """
+
+
 def is_odd(n):
     if n % 2 != 0:
         return True
     else:
         return False
 
+
 def median_of_three(a, b, c):
     """
     Return the median of three numbers a, b, and c.
     """
-    return sorted([a,b,c])[1]
+    return sorted([a, b, c])[1]
 
 
 def is_palindrome(s):
@@ -38,8 +40,7 @@ def is_palindrome(s):
     implement it as a simple check to see if s is equal to its
     reversal.
     """
-    return s==s[::-1]
-
+    return s == s[::-1]
 
 
 def factorial(n):
@@ -50,10 +51,11 @@ def factorial(n):
     positive integers less than or equal to n. Please implement this
     function with a for loop.
     """
-    total=1
-    for i in range(1,1+n):
-        total = total * i
-    return total
+    product = 1
+    for i in range(1, 1+n):
+        product = product * i
+    return product
+
 
 def count_of_latin_vowels(s):
     """
@@ -87,7 +89,7 @@ def longest_string(strings):
     """
     longest = strings[0]
     for s in strings:
-        if len(s)> len(longest):
+        if len(s) > len(longest):
             longest = s
     return longest
 
@@ -102,14 +104,13 @@ def collatz(n):
     - The sequence ends when it reaches 1.
     """
     sequence = [n]
-    while n>1:
+    while n > 1:
         if n % 2 == 0:
-            n=n//2
+            n = n//2
         else:
-            n= 3*n+1
+            n = 3*n+1
         sequence.append(n)
     return sequence
-
 
 
 def test_print_square():
