@@ -26,11 +26,18 @@ GROUND_LEVEL = HEIGHT - (GRASS_HEIGHT // 2)
 TREE_SPACING = 173
 MAX_PLANE_SPEED = 23
 CRUISING_ALTITUDE = 50
+CLOUD_SPACING = 200
 
 pygame.init()
+
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("Plane Landing")
+
 clock = pygame.time.Clock()
+
+# Fonts for on-screen text
+font = pygame.font.SysFont("Arial", 20, bold=True)
+small_font = pygame.font.SysFont("Arial", 16)
 
 
 @dataclass
@@ -39,6 +46,7 @@ class Plane:
     y: int
     state: str = "flying"
     speed: int = MAX_PLANE_SPEED
+    fuel: float = 100
     rotation: int = 0
     color: tuple = (100, 100, 100)
 
@@ -128,6 +136,14 @@ class Plane:
                 self.y = CRUISING_ALTITUDE
                 self.state = "flying"
                 self.rotation = 0
+        if self.state in ("flying", "descending", "landing",
+                          "rising", "starting"):
+            self.fuel -= 0.02
+        if self.fuel <= 0:
+            self.fuel = 0
+            self.state = "crashed"
+            self.color = (255, 0, 0)
+            self.speed = 0
 
 
 plane = Plane(0, y=CRUISING_ALTITUDE)
@@ -135,19 +151,127 @@ plane = Plane(0, y=CRUISING_ALTITUDE)
 
 def draw_tree(x, y):
     pygame.draw.rect(screen, (139, 69, 19), (x-5, y-20, 10, 20))
-    pygame.draw.polygon(screen, (0, 128, 0), [(x-30, y-20), (x+30, y-20), (x, y-100)])
+    pygame.draw.polygon(screen, (0, 128, 0), [
+                        (x-30, y-20), (x+30, y-20), (x, y-100)])
+
+
+def draw_cloud(x, y):
+    pygame.draw.circle(screen, (255, 255, 255), (x-20, y-5), 20)
+    pygame.draw.circle(screen, (255, 255, 255), (x, y+5), 20)
+    pygame.draw.circle(screen, (255, 255, 255), (x+20, y-5), 20)
+    pygame.draw.circle(screen, (255, 255, 255), (x, y-20), 20)
+
+
+def draw_runway():
+
+    # Runway surface
+    pygame.draw.rect(screen, (60, 60, 60),
+                     (0, GRASS_TOP + 20, WIDTH, 60))
+
+    # Runway edges
+    pygame.draw.line(screen, (255, 255, 255),
+                     (0, GRASS_TOP + 26),
+                     (WIDTH, GRASS_TOP + 26), 3)
+
+    pygame.draw.line(screen, (255, 255, 255),
+                     (0, GRASS_TOP + 74),
+                     (WIDTH, GRASS_TOP + 74), 3)
+
+    # Center markings
+    x = -plane.x % 90
+
+    while x < WIDTH:
+        pygame.draw.rect(screen, (255, 255, 255),
+                         (x, GROUND_LEVEL, 40, 4))
+        x += 90
+
+
+def draw_speedometer():
+
+    speed_text = font.render(
+        f"Speed: {int(plane.speed)}",
+        True,
+        (0, 0, 0)
+    )
+
+    screen.blit(speed_text, (WIDTH - 180, 20))
+
+
+def draw_fuel_gauge():
+
+    fuel_text = font.render(
+        f"Fuel: {int(plane.fuel)}%",
+        True,
+        (0, 0, 0)
+    )
+
+    screen.blit(fuel_text, (WIDTH - 180, 55))
+
+    # Background bar
+    pygame.draw.rect(screen, (200, 200, 200),
+                     (WIDTH - 180, 85, 150, 12))
+
+    # Remaining fuel
+    pygame.draw.rect(screen, (0, 180, 0),
+                     (WIDTH - 180, 85,
+                      int(150 * plane.fuel / 100), 12))
+
+
+def draw_instructions():
+    if plane.state == "flying":
+        message = "Press DOWN to descend"
+
+    elif plane.state == "descending":
+        message = "Press UP to raise the nose"
+
+    elif plane.state == "landing":
+        message = "Landing..."
+
+    elif plane.state == "touching":
+        message = "Press DOWN to lower the nose"
+
+    elif plane.state == "down":
+        message = "Press ENTER to brake"
+
+    elif plane.state == "braking":
+        message = "Braking..."
+
+    elif plane.state == "stopped":
+        message = "Press RIGHT to start"
+
+    elif plane.state == "starting":
+        message = "Accelerating... Press UP to take off"
+
+    elif plane.state == "rising":
+        message = "Climbing..."
+
+    elif plane.state == "crashed":
+        message = "CRASHED!"
+
+    text = font.render(message, True, (0, 0, 0))
+    screen.blit(text, (20, 20))
 
 
 def draw_scene():
     if plane.state != "stopped":
         screen.fill(SKY_COLOR)
         pygame.draw.rect(screen, GRASS_COLOR, GRASS_RECTANGLE)
-        x = -plane.x
-        while x < WIDTH:
-            draw_tree(x, GRASS_TOP)
-            x += TREE_SPACING
-        plane.draw()
-        plane.move()
+    x = -plane.x
+    while x < WIDTH:
+        draw_cloud(x, 150)
+        draw_cloud(x + 100, 220)
+        x += CLOUD_SPACING
+    # Draw trees
+    x = -plane.x
+    while x < WIDTH:
+        draw_tree(x, GRASS_TOP)
+        x += TREE_SPACING
+    draw_runway()
+    draw_fuel_gauge()
+    draw_speedometer()
+    plane.draw()
+    draw_instructions()
+    plane.move()
     clock.tick(60)
     pygame.display.flip()
 
