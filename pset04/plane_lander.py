@@ -1,4 +1,4 @@
-"""A animation of a plane landing, controlled by the user.
+"""An animation of a plane landing, controlled by the user.
 
 The plane begins in a flying state. The user presses the down arrow key to
 start descending. When the plane is close to the ground, the user must
@@ -10,6 +10,15 @@ arrow key to start the plane again. It will accelerate on the ground until
 it is going fast enough, at which point the user presses the up arrow key
 to take off. The plane will then rise to a cruising altitude and fly until
 the user presses the down arrow key to start descending again.
+
+Enhancements:
+1. A fuel gauge with a limited fuel supply.
+2. A speedometer.
+3. A runway with edge lines and scrolling center markings.
+4. Scrolling clouds.
+5. On-screen instructions that change with the plane's state.
+
+When stopped, press R to add 25% fuel, up to the 100% fuel limit.
 """
 
 import math
@@ -19,6 +28,10 @@ import pygame
 WIDTH, HEIGHT = 1024, 600
 SKY_COLOR = (135, 240, 255)
 GRASS_COLOR = (128, 255, 100)
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+RUNWAY_COLOR = (60, 60, 60)
+CRASH_COLOR = (255, 0, 0)
 GRASS_HEIGHT = 100
 GRASS_TOP = HEIGHT - GRASS_HEIGHT
 GRASS_RECTANGLE = (0, GRASS_TOP, WIDTH, GRASS_HEIGHT)
@@ -27,6 +40,32 @@ TREE_SPACING = 173
 MAX_PLANE_SPEED = 23
 CRUISING_ALTITUDE = 50
 CLOUD_SPACING = 200
+CLOUD_HEIGHTS = (150, 220)
+CLOUD_HORIZONTAL_OFFSET = 100
+MAX_FUEL = 100
+FUEL_BURN_RATE = 0.02
+REFUEL_AMOUNT = 25
+FUEL_CONSUMING_STATES = frozenset({
+    "flying", "descending", "landing", "rising", "starting"
+})
+AIRBORNE_STATES = frozenset({"flying", "descending", "rising"})
+HUD_X = WIDTH - 180
+FUEL_GAUGE_WIDTH = 150
+FUEL_GAUGE_HEIGHT = 12
+
+STATE_MESSAGES = {
+    "flying": "Press DOWN to descend",
+    "descending": "Press UP to raise the nose",
+    "landing": "Landing...",
+    "touching": "Press DOWN to lower the nose",
+    "down": "Press ENTER to brake",
+    "braking": "Braking...",
+    "stopped": "Press RIGHT to start",
+    "starting": "Accelerating... Press UP to take off",
+    "rising": "Climbing...",
+    "falling": "Out of fuel - falling",
+    "crashed": "CRASHED!",
+}
 
 pygame.init()
 
@@ -37,18 +76,17 @@ clock = pygame.time.Clock()
 
 # Fonts for on-screen text
 font = pygame.font.SysFont("Arial", 20, bold=True)
-small_font = pygame.font.SysFont("Arial", 16)
 
 
 @dataclass
 class Plane:
-    x: int
-    y: int
+    x: float
+    y: float
     state: str = "flying"
-    speed: int = MAX_PLANE_SPEED
-    fuel: float = 100
-    rotation: int = 0
-    color: tuple = (100, 100, 100)
+    speed: float = MAX_PLANE_SPEED
+    fuel: float = MAX_FUEL
+    rotation: float = 0
+    color: tuple[int, int, int] = (100, 100, 100)
 
     def draw(self):
         base_coords = [
@@ -61,6 +99,16 @@ class Plane:
             for x, y in base_coords]
         coords = [(WIDTH//2 + 4*x, self.y - 4*y) for x, y in rotated]
         pygame.draw.polygon(screen, self.color, coords)
+
+    def crash(self):
+        self.state = "crashed"
+        self.color = CRASH_COLOR
+        self.speed = 0
+        self.y = GROUND_LEVEL
+
+    def refuel(self):
+        if self.state == "stopped":
+            self.fuel = min(MAX_FUEL, self.fuel + REFUEL_AMOUNT)
 
     # The states are:
     #
@@ -97,6 +145,7 @@ class Plane:
     #                keep rising until it reaches the cruising altitude
     #                in which case it will automatically level off and
     #                return to the "flying" state.
+    # "falling"    : the plane has run out of fuel and is falling.
     # "crashed"    : the plane has crashed and is no longer moving.
 
     def move(self):
@@ -107,10 +156,7 @@ class Plane:
         elif self.state == "descending":
             self.y += self.speed * 0.1
             if self.y >= GROUND_LEVEL:
-                self.state = "crashed"
-                self.color = (255, 0, 0)  # red for crashed
-                self.speed = 0
-                self.y = GROUND_LEVEL
+                self.crash()
         elif self.state == "landing":
             self.y += self.speed * 0.1
             if self.y >= GROUND_LEVEL:
@@ -136,14 +182,17 @@ class Plane:
                 self.y = CRUISING_ALTITUDE
                 self.state = "flying"
                 self.rotation = 0
-        if self.state in ("flying", "descending", "landing",
-                          "rising", "starting"):
-            self.fuel -= 0.02
-        if self.fuel <= 0:
-            self.fuel = 0
-            self.state = "crashed"
-            self.color = (255, 0, 0)
+        elif self.state == "falling":
+            self.y += self.speed * 0.1
+            if self.y >= GROUND_LEVEL:
+                self.crash()
+        if self.state in FUEL_CONSUMING_STATES:
+            self.fuel = max(0, self.fuel - FUEL_BURN_RATE)
+        if self.fuel == 0 and self.state in AIRBORNE_STATES:
+            self.state = "falling"
+        elif self.fuel == 0 and self.state == "starting":
             self.speed = 0
+            self.state = "stopped"
 
 
 plane = Plane(0, y=CRUISING_ALTITUDE)
@@ -152,123 +201,88 @@ plane = Plane(0, y=CRUISING_ALTITUDE)
 def draw_tree(x, y):
     pygame.draw.rect(screen, (139, 69, 19), (x-5, y-20, 10, 20))
     pygame.draw.polygon(screen, (0, 128, 0), [
-                        (x-30, y-20), (x+30, y-20), (x, y-100)])
+        (x-30, y-20), (x+30, y-20), (x, y-100)])
 
 
 def draw_cloud(x, y):
-    pygame.draw.circle(screen, (255, 255, 255), (x-20, y-5), 20)
-    pygame.draw.circle(screen, (255, 255, 255), (x, y+5), 20)
-    pygame.draw.circle(screen, (255, 255, 255), (x+20, y-5), 20)
-    pygame.draw.circle(screen, (255, 255, 255), (x, y-20), 20)
+    pygame.draw.circle(screen, WHITE, (x-20, y-5), 20)
+    pygame.draw.circle(screen, WHITE, (x, y+5), 20)
+    pygame.draw.circle(screen, WHITE, (x+20, y-5), 20)
+    pygame.draw.circle(screen, WHITE, (x, y-20), 20)
 
 
 def draw_runway():
-
     # Runway surface
-    pygame.draw.rect(screen, (60, 60, 60),
+    pygame.draw.rect(screen, RUNWAY_COLOR,
                      (0, GRASS_TOP + 20, WIDTH, 60))
 
     # Runway edges
-    pygame.draw.line(screen, (255, 255, 255),
+    pygame.draw.line(screen, WHITE,
                      (0, GRASS_TOP + 26),
                      (WIDTH, GRASS_TOP + 26), 3)
-
-    pygame.draw.line(screen, (255, 255, 255),
+    pygame.draw.line(screen, WHITE,
                      (0, GRASS_TOP + 74),
                      (WIDTH, GRASS_TOP + 74), 3)
 
     # Center markings
-    x = -plane.x % 90
-
+    x = (-int(plane.x)) % 90
     while x < WIDTH:
-        pygame.draw.rect(screen, (255, 255, 255),
-                         (x, GROUND_LEVEL, 40, 4))
+        pygame.draw.rect(screen, WHITE, (x, GROUND_LEVEL, 40, 4))
         x += 90
 
 
-def draw_speedometer():
-
+def draw_hud():
     speed_text = font.render(
         f"Speed: {int(plane.speed)}",
         True,
-        (0, 0, 0)
+        BLACK
     )
-
-    screen.blit(speed_text, (WIDTH - 180, 20))
-
-
-def draw_fuel_gauge():
+    screen.blit(speed_text, (HUD_X, 20))
 
     fuel_text = font.render(
         f"Fuel: {int(plane.fuel)}%",
         True,
-        (0, 0, 0)
+        BLACK
     )
+    screen.blit(fuel_text, (HUD_X, 55))
 
-    screen.blit(fuel_text, (WIDTH - 180, 55))
-
-    # Background bar
     pygame.draw.rect(screen, (200, 200, 200),
-                     (WIDTH - 180, 85, 150, 12))
-
-    # Remaining fuel
-    pygame.draw.rect(screen, (0, 180, 0),
-                     (WIDTH - 180, 85,
-                      int(150 * plane.fuel / 100), 12))
+                     (HUD_X, 85, FUEL_GAUGE_WIDTH, FUEL_GAUGE_HEIGHT))
+    pygame.draw.rect(
+        screen,
+        (0, 180, 0),
+        (HUD_X, 85, int(FUEL_GAUGE_WIDTH * plane.fuel / MAX_FUEL),
+         FUEL_GAUGE_HEIGHT)
+    )
 
 
 def draw_instructions():
-    if plane.state == "flying":
-        message = "Press DOWN to descend"
+    message = STATE_MESSAGES[plane.state]
+    if plane.state == "stopped" and plane.fuel < MAX_FUEL:
+        message = "Press R to refuel or RIGHT to start"
 
-    elif plane.state == "descending":
-        message = "Press UP to raise the nose"
-
-    elif plane.state == "landing":
-        message = "Landing..."
-
-    elif plane.state == "touching":
-        message = "Press DOWN to lower the nose"
-
-    elif plane.state == "down":
-        message = "Press ENTER to brake"
-
-    elif plane.state == "braking":
-        message = "Braking..."
-
-    elif plane.state == "stopped":
-        message = "Press RIGHT to start"
-
-    elif plane.state == "starting":
-        message = "Accelerating... Press UP to take off"
-
-    elif plane.state == "rising":
-        message = "Climbing..."
-
-    elif plane.state == "crashed":
-        message = "CRASHED!"
-
-    text = font.render(message, True, (0, 0, 0))
+    text = font.render(message, True, BLACK)
     screen.blit(text, (20, 20))
 
 
 def draw_scene():
-    if plane.state != "stopped":
-        screen.fill(SKY_COLOR)
-        pygame.draw.rect(screen, GRASS_COLOR, GRASS_RECTANGLE)
-    x = -plane.x
+    screen.fill(SKY_COLOR)
+    pygame.draw.rect(screen, GRASS_COLOR, GRASS_RECTANGLE)
+
+    # Clouds scroll across the sky without growing the draw loop.
+    x = -int(plane.x % CLOUD_SPACING)
     while x < WIDTH:
-        draw_cloud(x, 150)
-        draw_cloud(x + 100, 220)
+        draw_cloud(x, CLOUD_HEIGHTS[0])
+        draw_cloud(x + CLOUD_HORIZONTAL_OFFSET, CLOUD_HEIGHTS[1])
         x += CLOUD_SPACING
-    # Draw trees
-    x = -plane.x
+
+    x = -int(plane.x % TREE_SPACING)
     while x < WIDTH:
         draw_tree(x, GRASS_TOP)
         x += TREE_SPACING
+
     draw_runway()
-    draw_fuel_gauge()
-    draw_speedometer()
+    draw_hud()
     plane.draw()
     draw_instructions()
     plane.move()
@@ -298,6 +312,8 @@ while True:
                 plane.state = "braking"
             elif event.key == pygame.K_RIGHT and plane.state == "stopped":
                 plane.state = "starting"
+            elif event.key == pygame.K_r and plane.state == "stopped":
+                plane.refuel()
             elif event.key == pygame.K_UP and plane.state == "starting" \
                     and plane.speed == MAX_PLANE_SPEED:
                 plane.rotation = 0.1
