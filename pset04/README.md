@@ -20,3 +20,7 @@ falls and crashes if it reaches the ground.
 - **Enter**: brake after lowering the nose on the runway.
 - **Right**: start moving after stopping.
 - **R**: refuel while stopped.
+
+## AI Use
+
+I did use AI to guide me through how to code the enhancements and create a better looking plane.

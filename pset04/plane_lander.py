@@ -45,10 +45,27 @@ CLOUD_HORIZONTAL_OFFSET = 100
 MAX_FUEL = 100
 FUEL_BURN_RATE = 0.02
 REFUEL_AMOUNT = 25
+RUNWAY_TOP = GRASS_TOP + 20
+RUNWAY_HEIGHT = 60
+RUNWAY_EDGE_OFFSET = 26
+RUNWAY_EDGE_SPACING = 74
+RUNWAY_EDGE_THICKNESS = 3
+RUNWAY_CENTER_SPACING = 90
+RUNWAY_MARKING_WIDTH = 40
+RUNWAY_MARKING_HEIGHT = 4
+HUD_SPEED_Y = 20
+SPEEDOMETER_BAR_Y = 42
+FUEL_TEXT_Y = 55
+FUEL_GAUGE_Y = 85
+GAUGE_BACKGROUND_COLOR = (200, 200, 200)
+GAUGE_FUEL_COLOR = (0, 180, 0)
+DOWNWARD_ROTATION = -0.7
 FUEL_CONSUMING_STATES = frozenset({
     "flying", "descending", "landing", "rising", "starting"
 })
-AIRBORNE_STATES = frozenset({"flying", "descending", "rising"})
+AIRBORNE_STATES = frozenset({
+    "flying", "descending", "landing", "rising", "falling"
+})
 HUD_X = WIDTH - 180
 FUEL_GAUGE_WIDTH = 150
 FUEL_GAUGE_HEIGHT = 12
@@ -65,6 +82,8 @@ STATE_MESSAGES = {
     "rising": "Climbing...",
     "falling": "Out of fuel - falling",
     "crashed": "CRASHED!",
+    "refuel": "Press R to refuel or RIGHT to start",
+    "no_fuel": "No fuel - press R to refuel",
 }
 
 pygame.init()
@@ -89,26 +108,40 @@ class Plane:
     color: tuple[int, int, int] = (100, 100, 100)
 
     def draw(self):
-        base_coords = [
-            (-16, 0), (-13, 2), (-15, 7), (-12, 7), (-8, 2), (-1, 2),
-            (-6, 6), (-5, 6), (8, 2), (16, 2), (19, -2), (8, -2),
-            (-5, -8), (-6, -8), (-1, -2), (-13, -2)]
-        rotated = base_coords if self.rotation == 0 else [
-            (x * math.cos(self.rotation) - y * math.sin(self.rotation),
-             x * math.sin(self.rotation) + y * math.cos(self.rotation))
-            for x, y in base_coords]
-        coords = [(WIDTH//2 + 4*x, self.y - 4*y) for x, y in rotated]
-        pygame.draw.polygon(screen, self.color, coords)
+        def rotate_points(points):
+            if self.rotation == 0:
+                rotated = points
+            else:
+                cosine = math.cos(self.rotation)
+                sine = math.sin(self.rotation)
+                rotated = [
+                    (x * cosine - y * sine, x * sine + y * cosine)
+                    for x, y in points
+                ]
+            return [(WIDTH // 2 + 4*x, self.y - 4*y) for x, y in rotated]
+
+        fuselage = [(-18, 0), (-14, -5), (8, -5), (18, 0),
+                    (8, 5), (-14, 5)]
+        wing = [(-7, -4), (5, -16), (10, -16), (7, -4),
+                (10, 4), (5, 16), (-7, 4)]
+        tail = [(-14, -4), (-20, -10), (-17, -10), (-11, -4)]
+        windows = [(2, -2), (5, -2), (7, 0), (5, 2), (2, 2)]
+
+        pygame.draw.polygon(screen, self.color, rotate_points(fuselage))
+        pygame.draw.polygon(screen, (45, 95, 165), rotate_points(wing))
+        pygame.draw.polygon(screen, (210, 145, 40), rotate_points(tail))
+        pygame.draw.polygon(screen, (190, 230, 255), rotate_points(windows))
 
     def crash(self):
+        """Stop the plane at ground level and mark it as crashed."""
         self.state = "crashed"
         self.color = CRASH_COLOR
         self.speed = 0
         self.y = GROUND_LEVEL
 
     def refuel(self):
-        if self.state == "stopped":
-            self.fuel = min(MAX_FUEL, self.fuel + REFUEL_AMOUNT)
+        """Add fuel, never increasing the plane's fuel above the maximum."""
+        self.fuel = min(MAX_FUEL, self.fuel + REFUEL_AMOUNT)
 
     # The states are:
     #
@@ -149,6 +182,7 @@ class Plane:
     # "crashed"    : the plane has crashed and is no longer moving.
 
     def move(self):
+        self.update_fuel()
         if self.state != "stopped":
             self.x += self.speed % TREE_SPACING
         if self.state == "flying":
@@ -186,22 +220,31 @@ class Plane:
             self.y += self.speed * 0.1
             if self.y >= GROUND_LEVEL:
                 self.crash()
+
+    def update_fuel(self):
+        """Burn fuel and change state when the fuel supply is exhausted."""
         if self.state in FUEL_CONSUMING_STATES:
             self.fuel = max(0, self.fuel - FUEL_BURN_RATE)
-        if self.fuel == 0 and self.state in AIRBORNE_STATES:
-            self.state = "falling"
-        elif self.fuel == 0 and self.state == "starting":
-            self.speed = 0
-            self.state = "stopped"
+        if self.fuel == 0:
+            if self.state in AIRBORNE_STATES:
+                self.state = "falling"
+                self.rotation = DOWNWARD_ROTATION
+            elif self.state == "starting":
+                self.speed = 0
+                self.state = "stopped"
 
 
 plane = Plane(0, y=CRUISING_ALTITUDE)
 
 
 def draw_tree(x, y):
-    pygame.draw.rect(screen, (139, 69, 19), (x-5, y-20, 10, 20))
-    pygame.draw.polygon(screen, (0, 128, 0), [
-        (x-30, y-20), (x+30, y-20), (x, y-100)])
+    pygame.draw.rect(screen, (139, 69, 19), (x-6, y-28, 12, 28))
+    pygame.draw.polygon(screen, (20, 110, 70), [
+        (x-32, y-20), (x+32, y-20), (x, y-88)])
+    pygame.draw.polygon(screen, (30, 145, 85), [
+        (x-25, y-38), (x+25, y-38), (x, y-105)])
+    pygame.draw.polygon(screen, (55, 175, 95), [
+        (x-18, y-58), (x+18, y-58), (x, y-118)])
 
 
 def draw_cloud(x, y):
@@ -214,21 +257,25 @@ def draw_cloud(x, y):
 def draw_runway():
     # Runway surface
     pygame.draw.rect(screen, RUNWAY_COLOR,
-                     (0, GRASS_TOP + 20, WIDTH, 60))
+                     (0, RUNWAY_TOP, WIDTH, RUNWAY_HEIGHT))
 
     # Runway edges
     pygame.draw.line(screen, WHITE,
-                     (0, GRASS_TOP + 26),
-                     (WIDTH, GRASS_TOP + 26), 3)
+                     (0, GRASS_TOP + RUNWAY_EDGE_OFFSET),
+                     (WIDTH, GRASS_TOP + RUNWAY_EDGE_OFFSET),
+                     RUNWAY_EDGE_THICKNESS)
     pygame.draw.line(screen, WHITE,
-                     (0, GRASS_TOP + 74),
-                     (WIDTH, GRASS_TOP + 74), 3)
+                     (0, GRASS_TOP + RUNWAY_EDGE_SPACING),
+                     (WIDTH, GRASS_TOP + RUNWAY_EDGE_SPACING),
+                     RUNWAY_EDGE_THICKNESS)
 
     # Center markings
-    x = (-int(plane.x)) % 90
+    x = (-int(plane.x)) % RUNWAY_CENTER_SPACING
     while x < WIDTH:
-        pygame.draw.rect(screen, WHITE, (x, GROUND_LEVEL, 40, 4))
-        x += 90
+        pygame.draw.rect(screen, WHITE,
+                         (x, GROUND_LEVEL, RUNWAY_MARKING_WIDTH,
+                          RUNWAY_MARKING_HEIGHT))
+        x += RUNWAY_CENTER_SPACING
 
 
 def draw_hud():
@@ -237,29 +284,41 @@ def draw_hud():
         True,
         BLACK
     )
-    screen.blit(speed_text, (HUD_X, 20))
+    screen.blit(speed_text, (HUD_X, HUD_SPEED_Y))
+    pygame.draw.rect(screen, GAUGE_BACKGROUND_COLOR,
+                     (HUD_X, SPEEDOMETER_BAR_Y,
+                      FUEL_GAUGE_WIDTH, FUEL_GAUGE_HEIGHT))
+    speed_width = int(FUEL_GAUGE_WIDTH * plane.speed / MAX_PLANE_SPEED)
+    pygame.draw.rect(screen, (60, 120, 220),
+                     (HUD_X, SPEEDOMETER_BAR_Y,
+                      speed_width, FUEL_GAUGE_HEIGHT))
 
     fuel_text = font.render(
         f"Fuel: {int(plane.fuel)}%",
         True,
         BLACK
     )
-    screen.blit(fuel_text, (HUD_X, 55))
+    screen.blit(fuel_text, (HUD_X, FUEL_TEXT_Y))
 
-    pygame.draw.rect(screen, (200, 200, 200),
-                     (HUD_X, 85, FUEL_GAUGE_WIDTH, FUEL_GAUGE_HEIGHT))
+    pygame.draw.rect(screen, GAUGE_BACKGROUND_COLOR,
+                     (HUD_X, FUEL_GAUGE_Y,
+                      FUEL_GAUGE_WIDTH, FUEL_GAUGE_HEIGHT))
     pygame.draw.rect(
         screen,
-        (0, 180, 0),
-        (HUD_X, 85, int(FUEL_GAUGE_WIDTH * plane.fuel / MAX_FUEL),
+        GAUGE_FUEL_COLOR,
+        (HUD_X, FUEL_GAUGE_Y,
+         int(FUEL_GAUGE_WIDTH * plane.fuel / MAX_FUEL),
          FUEL_GAUGE_HEIGHT)
     )
 
 
 def draw_instructions():
-    message = STATE_MESSAGES[plane.state]
-    if plane.state == "stopped" and plane.fuel < MAX_FUEL:
-        message = "Press R to refuel or RIGHT to start"
+    if plane.state == "stopped" and plane.fuel == 0:
+        message = STATE_MESSAGES["no_fuel"]
+    elif plane.state == "stopped" and plane.fuel < MAX_FUEL:
+        message = STATE_MESSAGES["refuel"]
+    else:
+        message = STATE_MESSAGES[plane.state]
 
     text = font.render(message, True, BLACK)
     screen.blit(text, (20, 20))
@@ -269,7 +328,7 @@ def draw_scene():
     screen.fill(SKY_COLOR)
     pygame.draw.rect(screen, GRASS_COLOR, GRASS_RECTANGLE)
 
-    # Clouds scroll across the sky without growing the draw loop.
+    # Clouds scroll across the sky same speed as trees.
     x = -int(plane.x % CLOUD_SPACING)
     while x < WIDTH:
         draw_cloud(x, CLOUD_HEIGHTS[0])
